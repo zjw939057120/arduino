@@ -10,9 +10,9 @@ typedef struct __attribute__((packed)) // 结构体内存紧凑
 {
     char ip[16];// MQTT服务器IP地址
     int port;// MQTT服务器端口
-    char username[16];// MQTT用户名
-    char password[16];// MQTT密码
-    char clientId[32];// MQTT客户端ID
+    char clientId[150];// MQTT客户端ID
+    char username[70];// MQTT用户名
+    char password[70];// MQTT密码
     char prefix[32];// MQTT主题前缀
 } MQTTConfig;
 

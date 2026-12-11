@@ -95,13 +95,13 @@ bool parseUartConfigCommand(char* cmd, int* baud, int* dataBits, int* stopBits, 
 // 解析传感器命令
 bool parseSensorCommand(char* cmd, SensorData* data);
 // 解析MQTT命令
-bool parseMQTTCommand(char* cmd, char* ip, int* port, char* username, char* password, char* prefix);
+bool parseMQTTCommand(char* cmd, char* ip, int* port, char* clientId, char* username, char* password, char* prefix);
 // 保存MQTT配置
-void saveMQTTConfig(char* ip, int port, char* username, char* password, char* prefix);
+void saveMQTTConfig(char* ip, char* clientId, int port, char* username, char* password, char* prefix);
 // 加载MQTT配置
-bool loadMQTTConfig(char* ip, int* port, char* username, char* password, char* prefix);
+bool loadMQTTConfig(char* ip, int* port, char* clientId, char* username, char* password, char* prefix);
 // 发送MQTT配置报告
-void sendMQTTConfigReport(char* ip, int port, char* username, char* password, char* prefix);
+void sendMQTTConfigReport(char* ip, int port, char* clientId, char* username, char* password, char* prefix);
 // 发送WiFi事件报告
 void WiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info);
 // 加载串口配置

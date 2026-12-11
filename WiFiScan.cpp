@@ -437,7 +437,7 @@ bool parseBleListCommand(char* cmd, int* count) {
   return true;
 }
 
-bool parseMQTTCommand(char* cmd, char* ip, int* port, char* username, char* password, char* prefix){
+bool parseMQTTCommand(char* cmd, char* ip, int* port, char* clientId, char* username, char* password, char* prefix){
   char* token = cmd + strlen(AT_CMD_MQTT_DEF); // skip "AT+MQTT_DEF="
   // 解析 IP
   char* comma = strchr(token, ',');
@@ -457,6 +457,20 @@ bool parseMQTTCommand(char* cmd, char* ip, int* port, char* username, char* pass
   comma = strchr(token, ',');
   if (comma == NULL) return false;
   *port = atoi(token);
+  // 解析 CLIENTID
+  token = comma + 1;
+  comma = strchr(token, ',');
+  if (comma == NULL) return false;
+  // 跳过双引号
+  else if(*token == '"') {
+    // 跳过双引号
+    token++;
+    *(comma - 1) = '\0';
+  }else {
+    *comma = '\0';
+  }
+  strncpy(clientId, token, 149);
+  clientId[149] = '\0';
   // 解析 USERNAME
   token = comma + 1;
   comma = strchr(token, ',');
@@ -469,8 +483,8 @@ bool parseMQTTCommand(char* cmd, char* ip, int* port, char* username, char* pass
   }else {
     *comma = '\0';
   }
-  strncpy(username, token, 15);
-  username[15] = '\0';
+  strncpy(username, token, 69);
+  username[69] = '\0';
   // 解析 PASSWORD
   token = comma + 1;
   comma = strchr(token, ',');
@@ -483,8 +497,8 @@ bool parseMQTTCommand(char* cmd, char* ip, int* port, char* username, char* pass
   }else {
     *comma = '\0';
   }
-  strncpy(password, token, 15);
-  password[15] = '\0';
+  strncpy(password, token, 69);
+  password[69] = '\0';
   // 解析 PREFIX
   token = comma + 1;
   comma = strchr(token, ',');
@@ -500,17 +514,20 @@ bool parseMQTTCommand(char* cmd, char* ip, int* port, char* username, char* pass
   prefix[31] = '\0';
 
   // 打印解析结果
-  Serial.printf("%s:%s,%d,%s,%s,%s\r\n", __func__, ip, *port, username, password, prefix);
+  Serial.printf("%s:%s,%d,%s,%s,%s,%s\r\n", __func__, ip, *port, clientId, username, password, prefix);
   return true;
 }
 
-void saveMQTTConfig(char* ip, int port, char* username, char* password, char* prefix) {
+void saveMQTTConfig(char* ip, int port, char* clientId, char* username, char* password, char* prefix) {
   preferences.begin(NVS_MQTT_NAMESPACE, false);
   if (!preferences.getString("ip", "").equals(ip)) {
     preferences.putString("ip", ip);
   }
   if (preferences.getInt("port", 0) != port) {
     preferences.putInt("port", port);
+  }
+  if (!preferences.getString("clientId", "").equals(clientId)) {
+    preferences.putString("clientId", clientId);
   }
   if (!preferences.getString("username", "").equals(username)) {
     preferences.putString("username", username);
@@ -527,10 +544,12 @@ void saveMQTTConfig(char* ip, int port, char* username, char* password, char* pr
   strncpy(mqttConfig.ip, ip, 16);
   mqttConfig.ip[15] = '\0';
   mqttConfig.port = port;
-  strncpy(mqttConfig.username, username, 16);
-  mqttConfig.username[15] = '\0';
-  strncpy(mqttConfig.password, password, 16);
-  mqttConfig.password[15] = '\0';
+  strncpy(mqttConfig.clientId, clientId, 150);
+  mqttConfig.clientId[149] = '\0';
+  strncpy(mqttConfig.username, username, 70);
+  mqttConfig.username[69] = '\0';
+  strncpy(mqttConfig.password, password, 70);
+  mqttConfig.password[69] = '\0';
   strncpy(mqttConfig.prefix, prefix, 32);
   mqttConfig.prefix[31] = '\0';
 }
@@ -655,34 +674,37 @@ void saveUartConfig(int baud, int dataBits, int stopBits, int parity, int addr) 
   preferences.end();
 }
 
-bool loadMQTTConfig(char* ip, int* port, char* username, char* password, char* prefix) {
+bool loadMQTTConfig(char* ip, int* port, char* clientId, char* username, char* password, char* prefix) {
   preferences.begin(NVS_MQTT_NAMESPACE, true);
   String savedIp = preferences.getString("ip", "");
   int savedPort = preferences.getInt("port", 0);
+  String savedClientId = preferences.getString("clientId", "");
   String savedUsername = preferences.getString("username", "");
   String savedPassword = preferences.getString("password", "");
   String savedPrefix = preferences.getString("prefix", "");
   preferences.end();
-  if (savedIp.length() == 0 || savedPort == 0 || savedUsername.length() == 0 || savedPassword.length() == 0 || savedPrefix.length() == 0) {
+  if (savedIp.length() == 0 || savedPort == 0 || savedClientId.length() == 0 || savedUsername.length() == 0 || savedPassword.length() == 0 || savedPrefix.length() == 0) {
     return false;
   }
   strncpy(ip, savedIp.c_str(), 16);
   ip[15] = '\0';
   *port = savedPort;
-  strncpy(username, savedUsername.c_str(), 16);
-  username[15] = '\0';
-  strncpy(password, savedPassword.c_str(), 16);
-  password[15] = '\0';
+  strncpy(clientId, savedClientId.c_str(), 150);
+  clientId[149] = '\0';
+  strncpy(username, savedUsername.c_str(), 70);
+  username[69] = '\0';
+  strncpy(password, savedPassword.c_str(), 70);
+  password[69] = '\0';
   strncpy(prefix, savedPrefix.c_str(), 32);
   prefix[31] = '\0';
 
   // 打印解析结果
-  Serial.printf("%s:%s,%d,%s,%s,%s\r\n", __func__, ip, *port, username, password, prefix);
+  Serial.printf("%s:%s,%d,%s,%s,%s,%s\r\n", __func__, ip, *port, clientId, username, password, prefix);
   return true;
 }
 
-void sendMQTTConfigReport(char* ip, int port, char* username, char* password, char* prefix){
-  MySerial.printf("+MQTT_DEF:\"%s\",%d,\"%s\",\"%s\",\"%s\"\r\n", ip, port, username, password, prefix);
+void sendMQTTConfigReport(char* ip, int port, char* clientId, char* username, char* password, char* prefix){
+  MySerial.printf("+MQTT_DEF:\"%s\",%d,\"%s\",\"%s\",\"%s\",\"%s\"\r\n", ip, port, clientId, username, password, prefix);
 }
 
 bool loadUartConfig(int* baud, int* dataBits, int* stopBits, int* parity, int* addr) {
@@ -1163,12 +1185,13 @@ void processCommand(char* cmd) {
     // MQTT服务配置
     char ip[16];
     int port = 0;
-    char username[16];
-    char password[16];
+    char clientId[150];
+    char username[70];
+    char password[70];
     char prefix[32];
-    if (parseMQTTCommand(cmd, ip, &port, username, password, prefix)) {
-      saveMQTTConfig(ip, port, username, password, prefix);
-      sendMQTTConfigReport(ip, port, username, password, prefix);
+    if (parseMQTTCommand(cmd, ip, &port, clientId, username, password, prefix)) {
+      saveMQTTConfig(ip, port, clientId, username, password, prefix);
+      sendMQTTConfigReport(ip, port, clientId, username, password, prefix);
       // 重新连接MQTT服务器
       MQTTSubClientReConnect();
     } else {
@@ -1177,7 +1200,7 @@ void processCommand(char* cmd) {
     }
   } else if (strcmp(cmd, AT_CMD_MQTT_DEF_GET) == 0) {
     // 获取MQTT参数
-    sendMQTTConfigReport(mqttConfig.ip, mqttConfig.port, mqttConfig.username, mqttConfig.password, mqttConfig.prefix);
+    sendMQTTConfigReport(mqttConfig.ip, mqttConfig.port, mqttConfig.clientId, mqttConfig.username, mqttConfig.password, mqttConfig.prefix);
   } else if (strncmp(cmd, AT_CMD_DEVICE_DEF, strlen(AT_CMD_DEVICE_DEF)) == 0) {
     // 网络配置
     char local_ip[16];
@@ -1598,7 +1621,7 @@ void setupEntry() {
     // HTTP任务
     xTaskCreate(HttpServerTask, "HttpServer", 8192, NULL, 1, &taskHandles.httpServerTaskHandle);
     // MQTT任务
-    if(loadMQTTConfig(mqttConfig.ip, &mqttConfig.port, mqttConfig.username, mqttConfig.password, mqttConfig.prefix)) {
+    if(loadMQTTConfig(mqttConfig.ip, &mqttConfig.port, mqttConfig.clientId, mqttConfig.username, mqttConfig.password, mqttConfig.prefix)) {
       xTaskCreate(MQTTSubClientTask, "MQTTSubClient", 4096, NULL, 1, &taskHandles.mqttTaskHandle);
     }
     // 命令任务

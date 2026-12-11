@@ -40,10 +40,8 @@ void messageReceived(String &topic, String &payload) {
 }
 
 void MQTTSubClientStart() {
-  // 配置MQTT客户端参数
-  strcpy(mqttConfig.clientId, netConfig.ap_ssid);
-  // 构建MQTT主题名称
-  sprintf(mqttConfig_topic, "%s/%s", mqttConfig.prefix, netConfig.ap_ssid);
+  // 构建MQTT主题名称 hlink/v1/devices/(网关设备ld)/events/report
+  sprintf(mqttConfig_topic, "%s/%s/events/report", mqttConfig.prefix, netConfig.ap_ssid);
 
   delay(5000);// 等待5秒，确保WiFi连接稳定
   // Note: Local domain names (e.g. "Computer.local" on OSX) are not supported
@@ -74,8 +72,8 @@ void MQTTSubClientHandler() {
 }
 
 void MQTTSubClientReConnect() {
-  // 构建MQTT主题名称
-  sprintf(mqttConfig_topic, "%s/%s", mqttConfig.prefix, netConfig.ap_ssid);
+  // 构建MQTT主题名称 hlink/v1/devices/(网关设备ld)/events/report
+  sprintf(mqttConfig_topic, "%s/%s/events/report", mqttConfig.prefix, netConfig.ap_ssid);
   mqttClient.begin(mqttConfig.ip, mqttConfig.port, net);
   mqttClient.disconnect();
 }
