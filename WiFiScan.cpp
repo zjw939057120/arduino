@@ -18,7 +18,6 @@ typedef struct __attribute__((packed)) // 结构体内存紧凑
   char cmd[SERIAL_BUFFER_SIZE];
 } CommandMessage;
 
-char serialBuffer[SERIAL_BUFFER_SIZE];
 Preferences preferences;
 BLEScan* pBLEScan;
 static QueueHandle_t commandQueue = NULL;
@@ -1544,14 +1543,19 @@ void setupEntry() {
   #endif
 
 
-  Serial.print("Arduino Core Version: "); 
+  Serial.print("Core Version: "); 
   Serial.println(ESP_ARDUINO_VERSION_STR);// 打印 Arduino Core 版本
-  Serial.print("ESP-IDF Version: ");
+  Serial.print("IDF Version: ");
   Serial.println(esp_get_idf_version());// 打印 ESP-IDF 版本
-  Serial.print("ESP32 Chip ID: ");
+  Serial.print("Chip ID: ");
   Serial.println(ESP.getEfuseMac());
-  Serial.print("ESP32 Chip Model: ");
+  Serial.print("Chip Model: ");
   Serial.println(ESP.getChipModel());
+  Serial.print("Build date: ");
+  Serial.println(__DATE__);
+  Serial.print("Build time: ");
+  Serial.println(__TIME__);
+
   MySerial.println("ready");
 
   // 加载网络配置

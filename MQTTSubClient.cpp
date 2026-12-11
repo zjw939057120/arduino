@@ -1,79 +1,130 @@
 #include "MQTTSubClient.h"
 #include "WiFiScan.h"
 #include "Device.h"
+#include <WiFi.h>
+#include "src/Adafruit_MQTT.h"
+#include "src/Adafruit_MQTT_Client.h"
 
-WiFiClient net;
-MQTTClient mqttClient;
-// 上次传感器发布时间
-unsigned long lastSensorMillis = 0;
-// 上次设备发布时间
-unsigned long lastDevicePublishMillis = 0;
-// MQTT配置
+// MQTT configuration
 MQTTConfig mqttConfig;
-// MQTT消息缓冲区
-char payload_buffer[255];
+// MQTT topic
+static char topic[64];
 
-// MQTT主题名称
-static char mqttConfig_topic[64];
+/************************* Adafruit.io Setup *********************************/
 
-void MQTTSubClientConnect() {
-  Serial.printf("mqtt connecting with %s,%d,%s,%s\r\n",mqttConfig.ip, mqttConfig.port, mqttConfig.username, mqttConfig.password);
-  while (WiFi.status() != WL_CONNECTED || !mqttClient.connect(mqttConfig.clientId, mqttConfig.username, mqttConfig.password)) {
-    Serial.print(F("."));
-    delay(10000);// 等待10秒，确保MQTT连接稳定
-  }
+#define AIO_SERVER      "127.0.0.1"
+#define AIO_SERVERPORT  1883                   // use 8883 for SSL
+#define AIO_USERNAME    "user"
+#define AIO_KEY         "pass"
 
-  Serial.println(F("mqtt connected"));
+/************ Global State (you don't need to change this!) ******************/
 
-  // 订阅主题
-  mqttClient.subscribe(mqttConfig_topic);
-}
+// Create an ESP8266 WiFiClient class to connect to the MQTT server.
+WiFiClient client;
+// or... use WiFiClientSecure for SSL
+//WiFiClientSecure client;
 
-void messageReceived(String &topic, String &payload) {
-  // 打印收到的消息
-  // Serial.println("topic: " + topic + ",payload: " + payload);
+// Setup the MQTT client class by passing in the WiFi client and MQTT server and login details.
+Adafruit_MQTT_Client mqtt(&client, AIO_SERVER, AIO_SERVERPORT, AIO_USERNAME, AIO_KEY);
 
-  // Note: Do not use the client in the callback to publish, subscribe or
-  // unsubscribe as it may cause deadlocks when other things arrive while
-  // sending and receiving acknowledgments. Instead, change a global variable,
-  // or push to a queue and handle it in the loop after calling `client.loop()`.
-}
+/****************************** Feeds ***************************************/
+
+// Setup a feed called 'photocell' for publishing.
+// Notice MQTT paths for AIO follow the form: <username>/feeds/<feedname>
+Adafruit_MQTT_Publish photocell = Adafruit_MQTT_Publish(&mqtt, AIO_USERNAME "/feeds/photocell");
+
+/*************************** Sketch Code ************************************/
+
+// Bug workaround for Arduino 1.6.6, it seems to need a function declaration
+// for some reason (only affects ESP8266, likely an arduino-builder bug).
+void MQTT_connect();
 
 void MQTTSubClientStart() {
-  // 构建MQTT主题名称 hlink/v1/devices/(网关设备ld)/events/report
-  sprintf(mqttConfig_topic, "%s/%s/events/report", mqttConfig.prefix, netConfig.ap_ssid);
+  Serial.println(F("Adafruit MQTT"));
 
-  delay(5000);// 等待5秒，确保WiFi连接稳定
-  // Note: Local domain names (e.g. "Computer.local" on OSX) are not supported
-  // by Arduino. You need to set the IP address directly.
-  mqttClient.begin(mqttConfig.ip, mqttConfig.port, net);
-  mqttClient.onMessage(messageReceived);
-  MQTTSubClientConnect();
+  Serial.println(F("Connecting to WiFi..."));
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(5000);
+    Serial.print(".");
+  }
+  Serial.println();
+
+  // 配置MQTT客户端
+  MQTTSubClientConfig();
 }
 
+uint32_t x=0;
+
 void MQTTSubClientHandler() {
-  mqttClient.loop();
+  // Ensure the connection to the MQTT server is alive (this will make the first
+  // connection and automatically reconnect when disconnected).  See the MQTT_connect
+  // function definition further below.
+  MQTT_connect();
 
-  if (!mqttClient.connected()) {
-    MQTTSubClientConnect();
-  }
-
-  auto now = millis();
-  if (now - lastSensorMillis > 10000) {
-    // 每10秒发布一次传感器数据
-    lastSensorMillis = now;
+  // Now we can publish stuff!
+    char payload_buffer[256];
     sprintf(payload_buffer, "[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]",
             sensorData.CO2, sensorData.CH2O, sensorData.TVOC, sensorData.PM25, sensorData.PM100, sensorData.TEMP, sensorData.RH, sensorData.PM10, sensorData.TYPE,
             bleSensorData[0].temp, bleSensorData[0].hum, bleSensorData[1].temp, bleSensorData[1].hum, bleSensorData[2].temp, bleSensorData[2].hum, bleSensorData[3].temp, bleSensorData[3].hum, bleSensorData[4].temp, bleSensorData[4].hum,
             bleSensorData[5].temp, bleSensorData[5].hum, bleSensorData[6].temp, bleSensorData[6].hum, bleSensorData[7].temp, bleSensorData[7].hum, bleSensorData[8].temp, bleSensorData[8].hum, bleSensorData[9].temp, bleSensorData[9].hum);
-    mqttClient.publish(mqttConfig_topic, payload_buffer, strlen(payload_buffer));
+   bool ret =  photocell.publish(payload_buffer);
+   
+   if(!ret) {
+    Serial.println(F("Failed"));
+   }
+
+  // ping the server to keep the mqtt connection alive
+  // NOT required if you are publishing once every KEEPALIVE seconds
+  /*
+  if(! mqtt.ping()) {
+    mqtt.disconnect();
+  }
+  */
+ 
+ // 等待5秒
+ delay(5000); 
+}
+
+// Function to connect and reconnect as necessary to the MQTT server.
+// Should be called in the loop function and it will take care if connecting.
+void MQTT_connect() {
+  int8_t ret;
+
+  // Stop if already connected.
+  if (mqtt.connected()) {
+    return;
   }
 
+  Serial.print(F("Connecting to MQTT... "));
+
+  while ((ret = mqtt.connect()) != 0) { // connect will return 0 for connected
+       Serial.println(mqtt.connectErrorString(ret));
+       mqtt.disconnect();
+       delay(5000);  // wait 5 seconds
+  }
+  Serial.println(F("MQTT Connected!"));
 }
 
 void MQTTSubClientReConnect() {
-  // 构建MQTT主题名称 hlink/v1/devices/(网关设备ld)/events/report
-  sprintf(mqttConfig_topic, "%s/%s/events/report", mqttConfig.prefix, netConfig.ap_ssid);
-  mqttClient.begin(mqttConfig.ip, mqttConfig.port, net);
-  mqttClient.disconnect();
+  MQTTSubClientConfig();
+  mqtt.disconnect();
+}
+
+void MQTTSubClientConfig() {
+  // 设置服务器地址
+  mqtt.setServer(mqttConfig.ip);
+  // 设置端口
+  mqtt.setPort(mqttConfig.port);
+  // 设置客户端ID
+  mqtt.setCid(mqttConfig.clientId);
+  // 设置用户名
+  mqtt.setUser(mqttConfig.username);
+  // 设置密码
+  mqtt.setPass(mqttConfig.password);
+  // 设置主题
+  snprintf(topic, sizeof(topic), "%s/%s/events/report", mqttConfig.prefix, netConfig.ap_ssid);
+  photocell.setTopic(topic);
+
+  Serial.printf("MQTT Config: %s,%d,%s,%s,%s\n", mqttConfig.ip, mqttConfig.port,mqttConfig.clientId, mqttConfig.username, mqttConfig.password);
+  mqtt.disconnect();
 }

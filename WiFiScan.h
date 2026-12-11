@@ -6,7 +6,7 @@
 #include "Device.h"
 
 // 串口缓冲区大小
-#define SERIAL_BUFFER_SIZE 255
+#define SERIAL_BUFFER_SIZE 512
 // 系统配置命名空间
 #define NVS_SYS_NAMESPACE "sys_config"
 // 网络配置命名空间
