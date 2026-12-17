@@ -4,7 +4,7 @@
 #include <BLEAdvertising.h>
 
 // 自定义服务 UUID（可以使用在线工具生成，如 uuidgenerator.net）
-#define SERVICE_UUID "4fafc201-1fb5-459e-8fcc-c5c9c331914b"
+#define SERVICE_UUID "0000ffe0-1fb5-459e-8fcc-c5c9c331914b"
 
 void setup() {
   // 初始化串口，方便查看日志
