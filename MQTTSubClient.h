@@ -19,8 +19,11 @@ void MQTTSubClientStart();
 
 void MQTTSubClientHandler();
 
+// 发布MQTT消息
+void publishPayload();
+
 // 重新连接MQTT服务器
-void MQTTSubClientReConnect();
+void MQTTSubClientDisconnect();
 
 // 配置MQTT客户端
 void MQTTSubClientConfig();

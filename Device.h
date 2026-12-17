@@ -3,13 +3,14 @@
 
 #include <Arduino.h>
 
-
 // 是否为DEBUG环境
 #define IS_DEBUG_ENV 0
 // 固件版本号X.X.X
 #define FW_VERSION 101
 // BLE设备最大数量
 #define MAX_BLE_ADDRESSES 10
+ // 是否开启AP模式
+#define WIFI_AP_ENABLE 0
 
 typedef struct __attribute__((packed)) // 结构体内存紧凑
 {

@@ -400,7 +400,8 @@ public:
   bool publish(int32_t i, bool retain = false);
   bool publish(uint32_t i, bool retain = false);
   bool publish(uint8_t *b, size_t bLen, bool retain = false);
-  void setTopic(const char *topic) { this->topic = topic; }
+
+  void setTopic(const char *topic) { this->topic = topic; };
 
 private:
   Adafruit_MQTT *mqtt;

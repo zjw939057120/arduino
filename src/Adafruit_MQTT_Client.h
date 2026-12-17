@@ -46,15 +46,12 @@ public:
 
   bool connected() override;
 
-  void setServer(const char *server) { this->servername = server; }
-
-  void setPort(uint16_t port) { this->portnum = port; }
-
-  void setCid(const char *cid) { this->clientid = cid; }
-
-  void setUser(const char *user) { this->username = user; }
-
-  void setPass(const char *pass) { this->password = pass; }
+  void setClient(Client *client) { this->client = client; };
+  void setServer(const char *server) { this->servername = server; };
+  void setPort(uint16_t port) { this->portnum = port; };
+  void setClientId(const char *cid) { this->clientid = cid; };
+  void setUsername(const char *user) { this->username = user; };
+  void setPassword(const char *pass) { this->password = pass; };
 
 protected:
   bool connectServer() override;

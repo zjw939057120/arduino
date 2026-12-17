@@ -68,6 +68,7 @@ public:
     }
     // MySerial.printf("+BLESCAN:\"%s\",%d,%s,%s,%s,%d\r\n", addr.c_str(), rssi, advDataStr, serviceData.c_str(), serviceUUID.c_str(), addrType);
     MySerial.printf("+BLESCAN:\"%s\",%d,%s,%d\r\n", addr.c_str(), rssi, advDataStr, addrType);
+    MySerial.flush();
   }
   }
 };
@@ -596,6 +597,7 @@ void sendBleListReport(int count) {
     }
   }
   MySerial.println();
+  MySerial.flush();
 }
 
 void WiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
@@ -634,6 +636,7 @@ void WiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
       break;
     }
     MySerial.printf("+CWJAP:%d\r\n", errorCode);
+    MySerial.flush();
   }
   break;
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
@@ -704,6 +707,7 @@ bool loadMQTTConfig(char* ip, int* port, char* clientId, char* username, char* p
 
 void sendMQTTConfigReport(char* ip, int port, char* clientId, char* username, char* password, char* prefix){
   MySerial.printf("+MQTT_DEF:\"%s\",%d,\"%s\",\"%s\",\"%s\",\"%s\"\r\n", ip, port, clientId, username, password, prefix);
+  MySerial.flush();
 }
 
 bool loadUartConfig(int* baud, int* dataBits, int* stopBits, int* parity, int* addr) {
@@ -722,6 +726,7 @@ bool loadUartConfig(int* baud, int* dataBits, int* stopBits, int* parity, int* a
 
 void sendUartConfigReport(int baud, int dataBits, int stopBits, int parity, int addr) {
   MySerial.printf("+UART_DEF:%d,%d,%d,%d,%d\r\n", baud, dataBits, stopBits, parity, addr);
+  MySerial.flush();
 }
 
 void saveSysConfig() {
@@ -852,6 +857,7 @@ void saveNetConfig(const char* local_ip, const char* gateway_ip, const char* sub
 
 void sendNetConfigReport(const char* local_ip, const char* gateway_ip, const char* subnet_mask, const char* dns_ip){
   MySerial.printf("+DEVICE_DEF:\"%s\",\"%s\",\"%s\",\"%s\"\r\n", local_ip, gateway_ip, subnet_mask, dns_ip);
+  MySerial.flush();
 }
 
 void loadNetConfig() {
@@ -923,6 +929,7 @@ void restore() {
 
 void sendCWJAPReport() {
   MySerial.printf("+CWJAP:\"%s\",\"%s\"\r\n", sysConfig.ssid, sysConfig.pwd);
+  MySerial.flush();
 }
 
 void SendScanWiFiReport() {
@@ -1092,6 +1099,7 @@ bool parseVersionCommand(char* cmd) {
 
 void sendVersionReport() {
   MySerial.printf("+VERSION:%d,%d,%d\r\n", sysConfig.screen_version, sysConfig.system_version, sysConfig.network_version);
+  MySerial.flush();
 }
 
 void processCommand(char* cmd) {
@@ -1192,7 +1200,7 @@ void processCommand(char* cmd) {
       saveMQTTConfig(ip, port, clientId, username, password, prefix);
       sendMQTTConfigReport(ip, port, clientId, username, password, prefix);
       // 重新连接MQTT服务器
-      MQTTSubClientReConnect();
+      MQTTSubClientDisconnect();
     } else {
       // MQTT配置错误
       MySerial.println(F("ERROR"));
@@ -1367,7 +1375,7 @@ void NetworkTask(void* pvParameters) {
   // 上报WiFi状态
   sendCWStateReport();
   while (true) {
-    // 每10秒检查一次网络状态
+    // 未连接WiFi，每10秒检查一次网络状态
     delay(10000);
     if(WiFi.status() != WL_CONNECTED) {
       if(deviceStatus.wifi_scaning) {
@@ -1387,6 +1395,7 @@ void NetworkTask(void* pvParameters) {
 
 // 其他任务函数，用于处理其他任务，如关闭AP模式
 void MiscTask(void* pvParameters) {
+#if WIFI_AP_ENABLE == 1
   delay(10 * 60 * 1000); // 10分钟后关闭AP模式
   // 切换到STA模式
   WiFi.mode(WIFI_STA);
@@ -1399,9 +1408,10 @@ void MiscTask(void* pvParameters) {
   // 删除HTTP任务
   vTaskDelete(taskHandles.httpServerTaskHandle);
   taskHandles.httpServerTaskHandle = NULL;
+#endif
 
   while (true) {
-    delay(10 * 60 * 1000);// 每10分钟检查一次网络状态
+    delay(10 * 60 * 1000);// 连接失败后每10分钟检查一次网络状态
     // 重置WiFi检查次数
     deviceStatus.wifi_check_count = 0;
   }
@@ -1495,6 +1505,7 @@ int sendBleSensorReport() {
   sensorData.wifi_rssi = abs(WiFi.RSSI());
   // 发送BLE传感器数据
   MySerial.printf("+BLE_SENSOR:%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\r\n", bleCount, bleSensorData[0].temp, bleSensorData[0].hum, bleSensorData[1].temp, bleSensorData[1].hum, bleSensorData[2].temp, bleSensorData[2].hum, bleSensorData[3].temp, bleSensorData[3].hum, bleSensorData[4].temp, bleSensorData[4].hum, bleSensorData[5].temp, bleSensorData[5].hum, bleSensorData[6].temp, bleSensorData[6].hum, bleSensorData[7].temp, bleSensorData[7].hum, bleSensorData[8].temp, bleSensorData[8].hum, bleSensorData[9].temp, bleSensorData[9].hum, sensorData.wifi_status, sensorData.wifi_rssi);
+  MySerial.flush();
   return bleCount;
 }
 
@@ -1584,7 +1595,8 @@ void setupEntry() {
   // 初始化WiFi 设备
   WiFi.disconnect();
   WiFi.setSleep(false);
-  WiFi.mode(WIFI_AP_STA);
+  // 设置WiFi模式为STA
+  WiFi.mode(WIFI_STA);
   // 禁用自动重连
   WiFi.setAutoReconnect(false);
   WiFi.onEvent(WiFiEvent);
@@ -1595,10 +1607,12 @@ void setupEntry() {
   // 重置WiFi检查次数
   deviceStatus.wifi_check_count = 0;
 
+#if WIFI_AP_ENABLE == 1
   // 创建AP模式
   WiFi.AP.create(netConfig.ap_ssid, netConfig.ap_pwd);
   // 启动AP模式
   WiFi.AP.begin();
+#endif
 
   // 初始化BLE设备
   BLEDevice::init(netConfig.ap_ssid);
@@ -1621,12 +1635,12 @@ void setupEntry() {
     // BLE任务
     xTaskCreate(BLESensorTask, "BLESensor", 4096, NULL, 1, &taskHandles.bleTaskHandle);
     // Modbus任务
-    xTaskCreate(ModbusServerTask, "ModbusServer", 4096, NULL, 1, &taskHandles.modbusTaskHandle);
+    // xTaskCreate(ModbusServerTask, "ModbusServer", 4096, NULL, 1, &taskHandles.modbusTaskHandle);
     // HTTP任务
-    xTaskCreate(HttpServerTask, "HttpServer", 8192, NULL, 1, &taskHandles.httpServerTaskHandle);
+    // xTaskCreate(HttpServerTask, "HttpServer", 8192, NULL, 1, &taskHandles.httpServerTaskHandle);
     // MQTT任务
     if(loadMQTTConfig(mqttConfig.ip, &mqttConfig.port, mqttConfig.clientId, mqttConfig.username, mqttConfig.password, mqttConfig.prefix)) {
-      xTaskCreate(MQTTSubClientTask, "MQTTSubClient", 4096, NULL, 1, &taskHandles.mqttTaskHandle);
+      xTaskCreate(MQTTSubClientTask, "MQTTSubClient", 8192, NULL, 1, &taskHandles.mqttTaskHandle);
     }
     // 命令任务
     xTaskCreate(CommandTask, "Command", 4096, NULL, 1, &taskHandles.commandTaskHandle);
